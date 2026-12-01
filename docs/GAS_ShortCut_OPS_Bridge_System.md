@@ -1592,7 +1592,8 @@ truth for both spreadsheet tabs and PDFs), and writes a per-month bundle.
 
 Config in `PIPEDRIVE_SETTINGS`: `eom_billing_pipeline_id` (4), `eom_default_stage_id`
 (44), `eom_reports_folder_id`. Run-time **stage picker** + **Report month** picker
-in `ViewEndOfMonth.html`. `generateEomReport(scope, stageId, runId, monthLabel,
+in `ViewEndOfMonth.html` (`eomFillMonths`: 14 months back; defaults to the
+PREVIOUS month on the 1st–10th, else the current month). `generateEomReport(scope, stageId, runId, monthLabel,
 splitContacts)`; progress via `eom_progress_<runId>` ScriptProperty.
 
 ### Contact split — merge-at-consumption (invariant)
@@ -1666,7 +1667,7 @@ so what the invoice team sees changes only on a deliberate re-finalize.
 
 ### Discard (unpublished only)
 `discardEomReport(monthLabel)` removes a report generated in error (e.g. run on
-the 1st, so the month picker's default took the new month's label). Under the
+the 1st, before the picker defaulted to the previous month there). Under the
 script lock it re-locates the month's index row, **refuses** if `status` is
 `published`, `published_json_file_id` is set, or the folder holds a
 `published.json`; otherwise it renames the month folder (`… EOM Reports
