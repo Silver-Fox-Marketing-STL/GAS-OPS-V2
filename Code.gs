@@ -10565,6 +10565,52 @@ function finalizeEomReport(monthLabel) {
   return { ok: true, monthLabel: monthLabel, publishedAt: at, publishedBy: by };
 }
 
+/** Client-callable: discard an UNPUBLISHED month — a report generated in error
+ *  (e.g. run on the 1st, so it took the new month's label). Renames + trashes the
+ *  month's Drive folder (spreadsheet, PDFs, report.json — recoverable from Drive
+ *  trash for 30 days), then deletes its index row. Refuses a published month: the
+ *  invoice team's viewer reads published.json. The rename keeps a later
+ *  generation of the same month from finding the trashed folder by name. */
+function discardEomReport(monthLabel) {
+  var monthKey = eomMonthKey_(monthLabel);
+  if (!monthKey) return { ok: false, error: 'Unknown month: ' + monthLabel };
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return { ok: false, error: 'Another report action is running. Try again.' };
+  try {
+    var found = eomIndexGetRow_(monthKey);   // re-read inside the lock: row numbers can shift
+    if (!found) return { ok: false, error: 'No report found for ' + monthLabel + '.' };
+    if (String(found.row[EOMIDX.STATUS]) === 'published' || String(found.row[EOMIDX.PUBLISHED_JSON_FILE_ID] || '').trim()) {
+      return { ok: false, error: monthLabel + ' is published and cannot be discarded.' };
+    }
+
+    // The month folder = report.json's parent, but only if it carries the month
+    // folder's name (never trash the shared reports folder by mistake).
+    var folderName = String(found.row[EOMIDX.MONTH_LABEL]) + ' EOM Reports';
+    var warning = '';
+    try {
+      var jsonId = String(found.row[EOMIDX.JSON_FILE_ID] || '');
+      var parents = jsonId ? DriveApp.getFileById(jsonId).getParents() : null;
+      var folder = (parents && parents.hasNext()) ? parents.next() : null;
+      if (folder && folder.getName() === folderName) {
+        if (folder.getFilesByName('published.json').hasNext()) {
+          return { ok: false, error: monthLabel + ' has a published snapshot and cannot be discarded.' };
+        }
+        folder.setName(folderName + ' (discarded ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'America/Chicago', 'yyyy-MM-dd HH:mm') + ')');
+        folder.setTrashed(true);
+      } else {
+        warning = 'The report folder was not found, so no Drive files were moved to the trash.';
+      }
+    } catch (e) {
+      warning = 'Drive files were not moved to the trash (' + e.message + '). Delete the "' + folderName + '" folder by hand.';
+    }
+
+    found.sheet.deleteRow(found.rowNum);   // destructive write LAST
+    return { ok: true, monthLabel: monthLabel, warning: warning };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 /**
  * Client-callable: pull deals for the scope/stage, fetch products in parallel
  * batches, and build a NEW dated report file. Emits progress under runId.

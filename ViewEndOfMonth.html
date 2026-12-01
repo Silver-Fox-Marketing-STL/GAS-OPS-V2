@@ -37,7 +37,7 @@
         <div class="eom-field" id="eomMonthField">
           <label for="eomMonth">Report month</label>
           <select id="eomMonth"></select>
-          <div class="u-hint" style="margin-top:4px;">Names the folder, the PDF files, and each page header (e.g. &ldquo;June 2026 EOM Reports&rdquo;). Defaults to the current month.</div>
+          <div class="u-hint" style="margin-top:4px;">Names the folder, the PDF files, and each page header (e.g. &ldquo;June 2026 EOM Reports&rdquo;). Defaults to the current month, or to the previous month on the 1st&ndash;10th.</div>
         </div>
         <div class="eom-field">
           <label class="eom-checkline"><input type="checkbox" id="eomSplitGen"> Split PDFs &amp; org tabs by contact person</label>
@@ -261,6 +261,7 @@
         + '<div class="eom-report-actions">'
         + '<button type="button" class="btn-secondary" onclick="eomvView(' + i + ')">View</button>'
         + '<button type="button" class="btn-primary" onclick="eomvFinalize(' + i + ')">' + (isPub ? 'Re-finalize' : 'Finalize &amp; publish') + '</button>'
+        + (isPub ? '' : '<button type="button" class="btn-danger" onclick="eomvDiscard(' + i + ')">Discard</button>')
         + '</div></div>';
     });
     el.innerHTML = html;
@@ -357,6 +358,25 @@
     });
   }
 
+  // Unpublished rows only (published rows get no Discard button; the server refuses them too).
+  function eomvDiscard(i) {
+    var r = eomReportsData[i]; if (!r || r.status === 'published') return;
+    var msg = 'Discard the ' + r.monthLabel + ' report?\n\nIts Drive folder (spreadsheet, PDFs and report data) goes to the Drive trash, '
+      + 'and it leaves this list. You can restore the folder from the Drive trash for 30 days.';
+    appConfirm(msg, { title: 'Discard report?', okLabel: 'Discard', tone: 'danger' }).then(function(ok) {
+      if (!ok) return;
+      google.script.run
+        .withSuccessHandler(function (res) {
+          // toast() sets textContent, so messages go in raw (no escHtml).
+          if (!res || !res.ok) { toast('Discard failed: ' + ((res && res.error) || '?'), 'error'); return; }
+          toast(r.monthLabel + ' report discarded.' + (res.warning ? ' ' + res.warning : ''), res.warning ? 'info' : 'success');
+          eomRefreshReports();
+        })
+        .withFailureHandler(function (e) { toast('Discard failed: ' + ((e && e.message) || String(e)), 'error'); })
+        .discardEomReport(r.monthLabel);
+    });
+  }
+
   function eomFillStageSelect(sel, selectedId) {
     if (!sel) return;
     if (!eomStages.length) { sel.innerHTML = '<option value="">(no stages found)</option>'; return; }
@@ -371,11 +391,14 @@
   function eomFillMonths(sel) {
     if (!sel) return;
     var names = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+    // Days 1-10: the report is almost always last month's close-out, so default
+    // to the previous month (a Dec 1 run of November once took "December").
     var now = new Date(), html = '';
+    var pick = now.getDate() <= 10 ? 1 : 0;
     for (var i = 0; i < 14; i++) {
       var d = new Date(now.getFullYear(), now.getMonth() - i, 1);
       var label = names[d.getMonth()] + ' ' + d.getFullYear();
-      html += '<option value="' + label + '"' + (i === 0 ? ' selected' : '') + '>' + label + '</option>';
+      html += '<option value="' + label + '"' + (i === pick ? ' selected' : '') + '>' + label + '</option>';
     }
     sel.innerHTML = html;
   }
