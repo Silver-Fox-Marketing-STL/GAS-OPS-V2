@@ -1710,6 +1710,65 @@ t('pdFakeFetch_: v2-shaped fixtures — plain relation ids, custom_fields, ?ids=
   } finally { globalThis.eomGetPipelineId_ = saved; }
 });
 
+t('discardEomReport: published refused; unpublished folder renamed+trashed, row deleted; wrong folder only warns', function () {
+  var saved = { get: globalThis.eomIndexGetRow_, drive: globalThis.DriveApp, lock: globalThis.LockService, sess: globalThis.Session };
+  var log;
+  function row(status, pubId) {
+    var r = []; r[EOMIDX.MONTH_KEY] = '2026-12'; r[EOMIDX.MONTH_LABEL] = 'December 2026';
+    r[EOMIDX.JSON_FILE_ID] = 'json1'; r[EOMIDX.STATUS] = status; r[EOMIDX.PUBLISHED_JSON_FILE_ID] = pubId || '';
+    return { sheet: { deleteRow: function (n) { log.push('deleteRow ' + n); } }, rowNum: 7, row: r };
+  }
+  function folder(name, hasPublished) {
+    return { getName: function () { return name; },
+      getFilesByName: function () { return { hasNext: function () { return !!hasPublished; } }; },
+      setName: function (n) { log.push('setName ' + n); }, setTrashed: function (v) { log.push('trash ' + v); } };
+  }
+  function useDrive(f) {
+    globalThis.DriveApp = { getFileById: function () { var done = false; return { getParents: function () {
+      return { hasNext: function () { return !done; }, next: function () { done = true; return f; } }; } }; } };
+  }
+  try {
+    globalThis.LockService = { getScriptLock: function () { return { tryLock: function () { return true; }, releaseLock: function () { log.push('release'); } }; } };
+    globalThis.Session = { getScriptTimeZone: function () { return 'America/Chicago'; } };
+
+    // 1. Published → refused, nothing touched, lock released.
+    log = []; globalThis.eomIndexGetRow_ = function () { return row('published', 'pub1'); };
+    useDrive(folder('December 2026 EOM Reports'));
+    var r1 = discardEomReport('December 2026');
+    assert.strictEqual(r1.ok, false);
+    assert.deepStrictEqual(log, ['release']);
+
+    // 2. Generated → folder renamed then trashed, then the row deleted (destructive write last).
+    log = []; globalThis.eomIndexGetRow_ = function () { return row('generated'); };
+    useDrive(folder('December 2026 EOM Reports'));
+    var r2 = discardEomReport('December 2026');
+    assert.strictEqual(r2.ok, true);
+    assert.strictEqual(r2.warning, '');
+    assert.ok(/^setName December 2026 EOM Reports \(discarded /.test(log[0]), log[0]);
+    assert.deepStrictEqual(log.slice(1), ['trash true', 'deleteRow 7', 'release']);
+
+    // 3. report.json's parent is NOT the month folder (e.g. the shared reports folder) → never trashed; row still goes, with a warning.
+    log = []; useDrive(folder('EOM Reports'));
+    var r3 = discardEomReport('December 2026');
+    assert.strictEqual(r3.ok, true);
+    assert.ok(r3.warning);
+    assert.deepStrictEqual(log, ['deleteRow 7', 'release']);
+
+    // 4. A published.json in the folder (status cell out of step) → refused.
+    log = []; useDrive(folder('December 2026 EOM Reports', true));
+    assert.strictEqual(discardEomReport('December 2026').ok, false);
+    assert.deepStrictEqual(log, ['release']);
+
+    // 5. Unparseable label → refused before the lock.
+    log = [];
+    assert.strictEqual(discardEomReport('Dec').ok, false);
+    assert.deepStrictEqual(log, []);
+  } finally {
+    globalThis.eomIndexGetRow_ = saved.get; globalThis.DriveApp = saved.drive;
+    globalThis.LockService = saved.lock; globalThis.Session = saved.sess;
+  }
+});
+
 // ============================================================================
 // Suite: standalone eom-viewer — byte-copies, ENV resolver, DEV Pipedrive fake.
 // The viewer runs in its OWN vm context: its helper names (pdRelId_,

@@ -185,6 +185,7 @@
     getEomCurrentReport: { ok: true, json: JSON.stringify(Object.assign({}, EOM_JSON, { meta: Object.assign({}, EOM_JSON.meta, { current: true, stageName: 'EOM Merge', monthLabel: 'Current — EOM Merge' }) })) },
     generateEomReport: { ok: true, orgCount: 37, pdfCount: 37, dealCount: 142, monthLabel: 'September 2026', folderUrl: 'https://drive.google.com/drive/folders/1AbF', url: 'https://docs.google.com/spreadsheets/d/1XyU/edit' },
     finalizeEomReport: { ok: true },
+    discardEomReport: { ok: true, warning: '' },
     saveEomSettings: { ok: true },
 
     // ── Normalization ─────────────────────────────────────────────────────

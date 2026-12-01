@@ -11,6 +11,14 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 ## [Unreleased]
 
 ### Added
+- **End of Month: Discard an unpublished report.** The Reports card shows a
+  **Discard** button on every unpublished (Generated) month. After a confirm,
+  `discardEomReport(monthLabel)` renames and trashes that month's Drive folder
+  (spreadsheet, PDFs, `report.json`; restorable from the Drive trash for 30 days)
+  and deletes its SF_EOM_REPORTS index row last. A published month is refused
+  (status, `published_json_file_id`, or a `published.json` in the folder), and
+  the folder is trashed only when its name is `<month_label> EOM Reports`.
+  Born from a November report run on Dec 1 that took the "December 2026" label.
 - **Alt QR (`@QRALT`): a second, different QR per car from a new `ALTURL`
   column.** The default import schema gains an appended column, key `alturl`,
   label `Alt Link 1` = the feed's real header (SCHEMA tab row + SCRAPERDATA

@@ -261,6 +261,7 @@
         + '<div class="eom-report-actions">'
         + '<button type="button" class="btn-secondary" onclick="eomvView(' + i + ')">View</button>'
         + '<button type="button" class="btn-primary" onclick="eomvFinalize(' + i + ')">' + (isPub ? 'Re-finalize' : 'Finalize &amp; publish') + '</button>'
+        + (isPub ? '' : '<button type="button" class="btn-danger" onclick="eomvDiscard(' + i + ')">Discard</button>')
         + '</div></div>';
     });
     el.innerHTML = html;
@@ -354,6 +355,25 @@
         })
         .withFailureHandler(function (e) { toast('Publish failed: ' + escHtml((e && e.message) || String(e)), 'error'); })
         .finalizeEomReport(r.monthLabel);
+    });
+  }
+
+  // Unpublished rows only (published rows get no Discard button; the server refuses them too).
+  function eomvDiscard(i) {
+    var r = eomReportsData[i]; if (!r || r.status === 'published') return;
+    var msg = 'Discard the ' + r.monthLabel + ' report?\n\nIts Drive folder (spreadsheet, PDFs and report data) goes to the Drive trash, '
+      + 'and it leaves this list. You can restore the folder from the Drive trash for 30 days.';
+    appConfirm(msg, { title: 'Discard report?', okLabel: 'Discard', tone: 'danger' }).then(function(ok) {
+      if (!ok) return;
+      google.script.run
+        .withSuccessHandler(function (res) {
+          // toast() sets textContent, so messages go in raw (no escHtml).
+          if (!res || !res.ok) { toast('Discard failed: ' + ((res && res.error) || '?'), 'error'); return; }
+          toast(r.monthLabel + ' report discarded.' + (res.warning ? ' ' + res.warning : ''), res.warning ? 'info' : 'success');
+          eomRefreshReports();
+        })
+        .withFailureHandler(function (e) { toast('Discard failed: ' + ((e && e.message) || String(e)), 'error'); })
+        .discardEomReport(r.monthLabel);
     });
   }
 

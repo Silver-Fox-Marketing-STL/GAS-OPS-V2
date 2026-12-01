@@ -1664,6 +1664,21 @@ to `published`. A later re-generation (incl. test-stage runs) overwrites
 writes only the generation columns) but **never touches** the published_* columns —
 so what the invoice team sees changes only on a deliberate re-finalize.
 
+### Discard (unpublished only)
+`discardEomReport(monthLabel)` removes a report generated in error (e.g. run on
+the 1st, so the month picker's default took the new month's label). Under the
+script lock it re-locates the month's index row, **refuses** if `status` is
+`published`, `published_json_file_id` is set, or the folder holds a
+`published.json`; otherwise it renames the month folder (`… EOM Reports
+(discarded <ts>)` — so a later generation of that month can't find the trashed
+folder by name) and trashes it (spreadsheet, PDFs, report.json; 30-day Drive
+trash), then deletes the index row LAST. The folder is found as `report.json`'s
+parent and trashed **only if its name is `<month_label> EOM Reports`** — never the
+shared reports folder; on a mismatch or Drive error the row is still removed and
+the result carries a `warning`. The in-app Reports card shows **Discard** only on
+unpublished rows. The standalone viewer reads only published rows, so a discard
+never changes what it shows.
+
 ### Viewers
 - **Shared renderer** `EomReportRenderer.html` — pure `eomrRenderReport(group, meta,
   opts)` (`eomr*`, self-contained esc/money + `eomrMergeGroup_`): per org (merged
@@ -1682,7 +1697,8 @@ so what the invoice team sees changes only on a deliberate re-finalize.
   `cmp`).
 - **In-app** (`ViewEndOfMonth.html`, `eomv*`): a **Reports** card lists index rows
   with **View** (`getEomReportJson` → the report.json STRING → `JSON.parse` →
-  `eomrRenderReport`) and **Finalize & publish**. The viewer bar has a live
+  `eomrRenderReport`), **Finalize & publish**, and (unpublished rows only)
+  **Discard** (`discardEomReport`, above). The viewer bar has a live
   **Split by contact** toggle (re-renders from the stored payload, initialized from
   `meta.splitContacts`); opening a report adds `.eom-wide` to the wrap
   (`--measure-data`) and `eomShowPanels` restores the 760px form cap. The generate
