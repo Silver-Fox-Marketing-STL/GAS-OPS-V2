@@ -2892,6 +2892,77 @@ t('CAO reads the no-print list and the Run view labels its reason', function () 
   assert.ok(/function appPrompt\(/.test(fs.readFileSync(path.join(ROOT, 'SharedUtils.html'), 'utf8')));
 });
 
+// ============================================================================
+// Suite: Lot Scanner CPO list — lot-scan/Code.gs is its own project with names
+// that collide with the main Code.gs, so it loads in a separate vm context.
+// ============================================================================
+suite('lot scanner cpo list');
+var lotScan = (function () {
+  var vm = require('vm');
+  var ctx = vm.createContext({
+    ScriptApp: { getScriptId: function () { return '1SrMalU5GszZERqAk5xmISUCwGTgqjZwuPMtybJ4nsPrDY15PBPbc25Vu'; } },
+    Logger: { log: function () {} }
+  });
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'lot-scan', 'Code.gs'), 'utf8'), ctx);
+  return ctx;
+})();
+function cpoGroups_(rows) { return JSON.parse(JSON.stringify(lotScan.buildCpoGroups_(rows))); }   // cross-realm → plain
+function lotRow_(vin, type, make, model, status) {
+  return [vin, 'S-' + vin.slice(-2), type, 2023, make, model, 'Base', 'Blue', status || 'ONLOT'];
+}
+t('keeps CPOs only, groups by model, sorts cars by last-2', function () {
+  var g = cpoGroups_([
+    lotRow_('AAAAAAAAAAAAAAA42', 'CPO', 'Porsche', 'Macan'),
+    lotRow_('AAAAAAAAAAAAAAA01', 'PO', 'Porsche', 'Macan'),
+    lotRow_('ZZZZZZZZZZZZZZZ07', 'CPO', 'Porsche', 'Macan'),
+    lotRow_('BBBBBBBBBBBBBBB42', 'New', 'Porsche', '911'),
+    lotRow_('BBBBBBBBBBBBBBB10', 'CPO', 'Porsche', 911)          // Sheets returns a number
+  ]);
+  assert.deepStrictEqual(g.map(function (x) { return x.label; }), ['911', 'Macan']);
+  assert.deepStrictEqual(g[1].cars.map(function (c) { return c.vin.slice(-2); }), ['07', '42']);
+  assert.strictEqual(g[1].cars[0].year, '2023');
+  assert.strictEqual(g[1].cars[0].color, 'Blue');
+});
+t('make shows only on a mixed-make lot, and never twice', function () {
+  var g = cpoGroups_([
+    lotRow_('AAAAAAAAAAAAAAA42', 'CPO', 'Mazda', 'Mazda CX-90'),
+    lotRow_('AAAAAAAAAAAAAAA43', 'CPO', 'Cadillac', 'XT5')
+  ]);
+  assert.deepStrictEqual(g.map(function (x) { return x.label; }), ['Cadillac XT5', 'Mazda CX-90']);
+});
+t('dedupes VINs, blanks the * placeholder, tags CPO-EL and off-lot cars', function () {
+  var star = lotRow_('AAAAAAAAAAAAAAA44', 'CPO', 'MB', 'C300'); star[6] = '*';
+  var g = cpoGroups_([
+    star, lotRow_(' aaaaaaaaaaaaaaa44 ', 'CPO', 'MB', 'C300'),
+    lotRow_('AAAAAAAAAAAAAAA45', 'CPO-EL', 'MB', 'C300', 'OFFLOT'),
+    lotRow_('*', 'CPO', 'MB', 'C300')
+  ]);
+  assert.deepStrictEqual(g[0].cars.map(function (c) { return c.tag; }), ['', 'CPO-EL OFF LOT']);
+  assert.strictEqual(g[0].cars[0].trim, '');
+  assert.deepStrictEqual(cpoGroups_([]), []);
+});
+t('getCpoList fails loud when the dealer or its inventory is missing', function () {
+  var dealers = [['dealer_key'], ['D1', 'Dealer One', '', '', '', '', '', '', '', ' Loc One ', '', true], ['D2', 'No Loc']];
+  var rows = [], meta = true;
+  lotScan._configSS_ = { getSheetByName: function () { return { getDataRange: function () { return { getValues: function () { return dealers; } }; } }; } };
+  lotScan._masterSS_ = { getSheetByName: function (n) {
+    if (n === 'META') return meta ? { getRange: function () { return { getDisplayValues: function () { return [['2026/12/16', '10:59:20']]; } }; } } : null;
+    return { getLastRow: function () { return rows.length + 1; },
+             getRange: function (r, c, nr, nc) { return { getValues: function () {
+               return rows.slice(r - 2, r - 2 + nr).map(function (x) { return x.slice(c - 1, c - 1 + nc); }); } }; } };
+  } };
+  assert.throws(function () { lotScan.getCpoList('NOPE'); }, /Unknown dealer/);
+  assert.throws(function () { lotScan.getCpoList('D2'); }, /no inventory location/);
+  assert.throws(function () { lotScan.getCpoList('D1'); }, /No vehicles/);
+  var row = lotRow_('AAAAAAAAAAAAAAA42', 'CPO', 'Kia', 'K5'); while (row.length < 21) row.push(''); row[19] = 'Loc One';
+  rows.push(row);
+  var res = lotScan.getCpoList('D1');
+  assert.strictEqual(res.groups.length, 1);
+  assert.strictEqual(res.importedAt, '2026/12/16 10:59:20');
+  meta = false;
+  assert.strictEqual(lotScan.getCpoList('D1').importedAt, '');   // no META tab never blocks the list
+});
+
 // ── Report ───────────────────────────────────────────────────────────────────
 function report_() {
   var totalPass = 0, totalFail = 0;

@@ -200,6 +200,63 @@ function getDealerVinMap(dealerKey) {
 
 
 // ============================================================================
+// CPO LIST — read-only. Which cars on this lot are CPOs? For dealers whose CPO
+// graphics are generic (nothing on the graphic names the car).
+// ============================================================================
+
+/**
+ * Pure: SCRAPERDATA rows (base 21 cols) -> CPO cars grouped by model. Groups sort
+ * by label; cars sort by the LAST 2 characters of the VIN, full VIN as tiebreak
+ * (same order as the main app's Stack Cleanup). A type of CPO or CPO-EL counts;
+ * CPO-EL and OFFLOT cars carry a `tag`, because the crew must treat them differently.
+ * The label names the make only when the lot's CPOs span more than one make.
+ */
+function buildCpoGroups_(rows) {
+  function clean(v) { var s = String(v == null ? '' : v).trim(); return s === '*' ? '' : s; }
+  var seen = {}, groups = {}, makes = {};
+  (rows || []).forEach(function (r) {
+    var type = clean(r[2]).toUpperCase(), vin = clean(r[0]).toUpperCase();
+    if (!/^CPO(-|$)/.test(type) || !vin || seen[vin]) return;
+    seen[vin] = true;
+    var make = clean(r[4]), model = clean(r[5]) || '(no model)';
+    var key = (make + '|' + model).toLowerCase();
+    makes[make.toLowerCase()] = true;
+    if (!groups[key]) groups[key] = { make: make, model: model, cars: [] };
+    groups[key].cars.push({
+      vin: vin, stock: clean(r[1]), year: clean(r[3]), trim: clean(r[6]), color: clean(r[7]),
+      tag: [type === 'CPO' ? '' : type, clean(r[8]).toUpperCase() === 'OFFLOT' ? 'OFF LOT' : ''].filter(Boolean).join(' ')
+    });
+  });
+  var manyMakes = Object.keys(makes).length > 1;
+  return Object.keys(groups).map(function (k) {
+    var g = groups[k];
+    // "Mazda" + "Mazda CX-90" must not read "Mazda Mazda CX-90"
+    var hasMake = g.model.toLowerCase().indexOf(g.make.toLowerCase()) === 0;
+    g.cars.sort(function (a, b) {
+      var ka = a.vin.slice(-2), kb = b.vin.slice(-2);
+      if (ka !== kb) return ka < kb ? -1 : 1;
+      return a.vin < b.vin ? -1 : a.vin > b.vin ? 1 : 0;
+    });
+    return { label: manyMakes && !hasMake ? (g.make + ' ' + g.model).trim() : g.model, cars: g.cars };
+  }).sort(function (a, b) { return a.label.toLowerCase() < b.label.toLowerCase() ? -1 : 1; });
+}
+
+// Client-callable (CPO List tab). Fails LOUD, unlike getDealerVinMap: a silently
+// empty list here would read as "this lot has no CPOs".
+function getCpoList(dealerKey) {
+  var c = getDealerConfig_(dealerKey);
+  if (!c) throw new Error('Unknown dealer.');
+  var loc = String(c[CFG.SCRAPER_LOCATION] || '').trim();
+  if (!loc) throw new Error('This dealer has no inventory location set up.');
+  var rows = getDealerScraperData_(loc);
+  if (!rows.length) throw new Error('No vehicles for this dealer in the current data. Ask the office to run an import.');
+  var importedAt = '';   // cosmetic — a missing META tab never blocks the list
+  try { importedAt = getMasterSS_().getSheetByName('META').getRange('A1:B1').getDisplayValues()[0].join(' ').trim(); } catch (e) {}
+  return { groups: buildCpoGroups_(rows), inventoryCount: rows.length, importedAt: importedAt };
+}
+
+
+// ============================================================================
 // VIN VALIDATION (ISO 3779) — pure. The check digit is the reliability lever:
 // it rejects almost every OCR misread, and drives the confusion-repair below.
 // ============================================================================

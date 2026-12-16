@@ -197,17 +197,50 @@
     .ls-drow .ls-actions { flex-direction: column; align-items: center; }
     .ls-drow .ls-actions .ls-btn { flex: 0 1 auto; padding: 7px 12px; }
 
+    /* CPO list — read in sunlight, at arm's length, one thumb: big type, big tap rows */
+    .ls-cpo-asof { font-size: 13px; color: var(--text-2); margin: 0 0 var(--space-3); }
+    .ls-cpo-asof.old { color: var(--warning); font-weight: 700; }
+    #lsCpoFind { width: 100%; box-sizing: border-box; padding: 14px 12px; font-size: 16px; font-family: var(--font-body);
+      border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); }
+    #lsCpoFind:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+    #lsCpoTools[hidden], #lsCpoGroups[hidden], #lsCpoHits[hidden] { display: none; }
+    #viewCpo select { width: 100%; padding: 14px 12px; font-size: 16px; box-sizing: border-box; }
+    #viewCpo .cs-btn { padding: 14px 12px !important; font-size: 16px; }
+    .ls-cpo-msg { font-size: 15px; color: var(--text); margin: var(--space-3) 0; }
+    .ls-cpo-group { margin-bottom: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+    /* sticky: a long open group keeps its name + close control in reach while you scroll it */
+    .ls-cpo-group > summary { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: var(--space-2);
+      min-height: 52px; box-sizing: border-box; padding: 0 var(--space-4); cursor: pointer; list-style: none;
+      background: var(--surface); border-radius: var(--radius); font-family: var(--font-head); font-weight: 700; font-size: 18px; }
+    .ls-cpo-group[open] > summary { border-bottom: 1px solid var(--border); border-radius: var(--radius) var(--radius) 0 0; }
+    .ls-cpo-group > summary::-webkit-details-marker { display: none; }
+    .ls-cpo-group > summary::before { content: '\25B8'; color: var(--text-3); }
+    .ls-cpo-group[open] > summary::before { content: '\25BE'; }
+    .ls-cpo-group > summary .name { flex: 1; min-width: 0; }
+    .ls-cpo-group > summary .n { min-width: 24px; text-align: center; padding: 2px 8px; border-radius: 999px;
+      background: var(--surface-2); color: var(--text-2); font-size: 15px; }
+    .ls-cpo-car { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); }
+    .ls-cpo-car + .ls-cpo-car { border-top: 1px solid var(--border); }
+    .ls-cpo-car .l2 { flex: 0 0 auto; min-width: 46px; box-sizing: border-box; text-align: center; padding: 6px 4px; border-radius: var(--radius-sm);
+      background: var(--accent-weak); color: var(--accent); font-family: var(--font-mono, ui-monospace, monospace); font-size: 26px; font-weight: 800; line-height: 1; }
+    .ls-cpo-car .b { flex: 1; min-width: 0; }
+    .ls-cpo-car .m { font-size: 16px; font-weight: 700; color: var(--text); }
+    .ls-cpo-car .s { font-size: 13px; color: var(--text-2); margin-top: 2px; }
+    .ls-cpo-car .v { font-family: var(--font-mono, ui-monospace, monospace); font-size: 14px; color: var(--text-2); margin-top: 2px; word-break: break-all; }
+    .ls-cpo-car .v b { color: var(--text); }
+
     /* ── responsive two-column layout ──────────────────────────────────────────
-       Phone (<760px): single column + Capture/Drafts tabs (JS toggles `hidden`).
-       Wide (≥760px): tabs disappear, both panes render side by side (JS removes
-       `hidden` — the [hidden] attribute stays authoritative, never fought in CSS). */
+       Phone (<760px): single column + Capture/Drafts/CPO List tabs (JS toggles `hidden`).
+       Wide (≥760px): the Drafts tab disappears — Capture shows both panes side by side,
+       CPO List takes the full width (JS removes `hidden` — the [hidden] attribute stays
+       authoritative, never fought in CSS). */
     /* idle (home) screen fills the viewport: the flex chain runs wrap → cols →
        viewCapture → lsIdle, so the drafts list grows into the leftover height
        instead of everything hugging the top. Every node given an author
        `display` gets a [hidden] guard — the UA's [hidden] rule loses otherwise. */
     .ls-cols { flex: 1; display: flex; flex-direction: column; }
     #viewCapture { flex: 1; display: flex; flex-direction: column; }
-    #viewCapture[hidden], #viewDrafts[hidden] { display: none !important; }
+    #viewCapture[hidden], #viewDrafts[hidden], #viewCpo[hidden] { display: none !important; }
     #lsIdle { flex: 1; display: flex; flex-direction: column; gap: var(--space-4); }
     #lsIdle[hidden] { display: none !important; }
     #lsIdle .ls-row { margin-bottom: 0; }
@@ -222,7 +255,8 @@
     @media (min-width: 760px) {
       .ls-wrap { max-width: 1100px; }
       .ls-cols { display: grid; grid-template-columns: minmax(380px, 520px) 1fr; gap: var(--space-6); align-items: start; }
-      .ls-tabs { display: none; }
+      #tabDrafts { display: none; }
+      #viewCpo { grid-column: 1 / -1; }
       #lsIdle .ls-idle-drafts { display: none !important; }   /* wide layout: the Drafts pane is always visible */
       .ls-pane-title { display: block; }
     }
@@ -256,6 +290,7 @@
     <div class="ls-tabs">
       <div class="ls-tab active" id="tabCapture" onclick="vpTab('capture')">Capture</div>
       <div class="ls-tab" id="tabDrafts" onclick="vpTab('drafts')">Drafts</div>
+      <div class="ls-tab" id="tabCpo" onclick="vpTab('cpo')">CPO List</div>
     </div>
 
     <div class="ls-cols">
@@ -336,6 +371,24 @@
       </div>
       <div id="lsDrafts"><p class="ls-hint">Loading&hellip;</p></div>
     </div>
+
+    <!-- ── CPO LIST (read-only; never touches an open order) ───────── -->
+    <div id="viewCpo" hidden>
+      <div class="ls-row">
+        <span class="ls-label">Dealer</span>
+        <select id="lsCpoDealer" aria-label="Dealer" onchange="vpCpoLoad()"><option value="">Loading&hellip;</option></select>
+      </div>
+      <div id="lsCpoMsg" class="ls-cpo-msg">Pick a dealer to see its CPOs.</div>
+      <div id="lsCpoTools" hidden>
+        <p class="ls-cpo-asof" id="lsCpoAsOf"></p>
+        <div class="ls-row">
+          <input type="search" id="lsCpoFind" inputmode="numeric" autocomplete="off" maxlength="17"
+            placeholder="At a car? Type the last 4 of its VIN" aria-label="Find a car by the last digits of its VIN" oninput="vpCpoFind()">
+        </div>
+      </div>
+      <div id="lsCpoHits" hidden></div>
+      <div id="lsCpoGroups"></div>
+    </div>
     </div>
   </div>
 
@@ -373,15 +426,17 @@
     // ── responsive layout: tabs on phone, two columns wide ──
     var vpWideMq = window.matchMedia('(min-width: 760px)');
     function vpIsWide() { return vpWideMq.matches; }
-    // Wide: both panes visible (JS owns the `hidden` attribute — CSS never fights it).
-    // Narrow: restore whichever tab is active.
+    var vpActiveTab = 'capture';   // 'capture' | 'drafts' | 'cpo'
+    // Wide: Capture + Drafts show together (there is no Drafts tab), CPO List alone.
+    // Narrow: one pane per tab. JS owns the `hidden` attribute — CSS never fights it.
     function vpSyncLayout() {
-      var cap = document.getElementById('viewCapture'), dra = document.getElementById('viewDrafts');
-      if (vpIsWide()) { cap.hidden = false; dra.hidden = false; }
-      else {
-        var onCapture = document.getElementById('tabCapture').classList.contains('active');
-        cap.hidden = !onCapture; dra.hidden = onCapture;
-      }
+      var wide = vpIsWide(), tab = vpActiveTab, cpo = tab === 'cpo';
+      document.getElementById('viewCapture').hidden = cpo || (!wide && tab !== 'capture');
+      document.getElementById('viewDrafts').hidden  = cpo || (!wide && tab !== 'drafts');
+      document.getElementById('viewCpo').hidden     = !cpo;
+      document.getElementById('tabCapture').classList.toggle('active', tab === 'capture' || (wide && !cpo));
+      document.getElementById('tabDrafts').classList.toggle('active', tab === 'drafts');
+      document.getElementById('tabCpo').classList.toggle('active', cpo);
     }
     if (vpWideMq.addEventListener) vpWideMq.addEventListener('change', vpSyncLayout);
     else if (vpWideMq.addListener) vpWideMq.addListener(vpSyncLayout);   // older iOS Safari
@@ -392,11 +447,10 @@
     var vpDraftMeta = {};          // batchId → {dealerKey, dealerName} from the last drafts render (never inlined — "Add more photos" resume reads it here)
 
     function vpTab(which, batchId) {
-      var cap = which === 'capture';
-      document.getElementById('tabCapture').classList.toggle('active', cap);
-      document.getElementById('tabDrafts').classList.toggle('active', !cap);
-      vpSyncLayout();   // wide: both panes stay visible; narrow: honors the tab just set
-      if (!cap) { if (batchId) vpOpenBatchId = batchId; vpLoadDrafts(); }
+      vpActiveTab = which;
+      vpSyncLayout();
+      if (which === 'drafts') { if (batchId) vpOpenBatchId = batchId; vpLoadDrafts(); }
+      if (which === 'cpo') vpCpoOpen();
     }
 
     function vpInitDealers(b) {
@@ -404,6 +458,7 @@
       var html = '<option value="">&mdash; Select a dealer &mdash;</option>';
       (b.dealers || []).forEach(function (d) { html += '<option value="' + escHtml(d.key) + '">' + escHtml(d.name) + '</option>'; });
       sel.innerHTML = html;
+      document.getElementById('lsCpoDealer').innerHTML = html;
       if (b.lastDealer) sel.value = b.lastDealer;
       vpAppUrl = b.url || '';   // the /exec URL — Reload navigates the TOP frame here (fresh sign-in credential)
       vpWhoEmail = b.email || 'unknown account';
@@ -412,6 +467,7 @@
       if (sel.value) vpDealerChange();
       vpMaybeRestoreOrder();   // after the dealer list exists — vpBeginShooting sets sel.value
       vpRenderLocalDrafts();   // cached photos whose order isn't the one just restored
+      if (vpActiveTab === 'cpo') vpCpoOpen();   // tab tapped before the dealer list arrived
     }
 
     // "Signed in as … · Photo backup: ON/OFF" — the backup state comes from a real
@@ -1380,6 +1436,120 @@
         })
         .withFailureHandler(function (e) { toast('Failed: ' + ((e && e.message) || e), 'error'); })
         .discardSubmission(sid);
+    }
+
+    // ════════════════ CPO LIST (read-only) ════════════════
+    // One load per dealer pick; groups + find then run on the phone alone (no signal needed).
+    // Its own dealer picker: looking up another lot must never change an open order's dealer.
+    var vpCpoCars = [];   // flat [{vin, stock, year, trim, color, tag, label}] for the find box
+    var vpCpoReq = 0;     // only the newest request may paint (a slow earlier dealer must not)
+    var VP_CPO_TIMEOUT = 45000;
+
+    // First open: start on the dealer Capture is on — usually the lot you are standing in.
+    function vpCpoOpen() {
+      var sel = document.getElementById('lsCpoDealer');
+      if (sel.value || !vpDealerKey) return;
+      sel.value = vpDealerKey;
+      if (window.CustomSelect) CustomSelect.refresh(sel);   // a programmatic .value doesn't repaint the facade
+      vpCpoLoad();
+    }
+
+    function vpCpoLoad() {
+      var key = document.getElementById('lsCpoDealer').value, req = ++vpCpoReq;
+      vpCpoCars = [];
+      document.getElementById('lsCpoFind').value = '';
+      document.getElementById('lsCpoTools').hidden = true;
+      document.getElementById('lsCpoHits').hidden = true;
+      document.getElementById('lsCpoGroups').hidden = false;
+      document.getElementById('lsCpoGroups').innerHTML = '';
+      vpCpoMsg(key ? 'Loading CPOs…' : 'Pick a dealer to see its CPOs.');
+      if (!key) return;
+      function fail(msg) {
+        if (req !== vpCpoReq) return;
+        vpCpoReq++;   // closed: a late answer or the timer must not repaint
+        if (vpIsAuthErr(msg)) vpSessionLost(msg);
+        vpCpoMsg('Could not load the CPO list: ' + msg, true);
+      }
+      setTimeout(function () { fail('no answer. Check your signal.'); }, VP_CPO_TIMEOUT);
+      google.script.run
+        .withSuccessHandler(function (res) {
+          if (req !== vpCpoReq) return;
+          if (!res || !res.groups) { fail('empty answer from the server.'); return; }
+          vpCpoReq++;
+          vpCpoRender(res);
+        })
+        .withFailureHandler(function (e) { fail((e && e.message) || String(e)); })
+        .getCpoList(key);
+    }
+
+    function vpCpoMsg(text, retry) {
+      var el = document.getElementById('lsCpoMsg');
+      el.hidden = !text;
+      el.textContent = text;
+      if (retry) {
+        var b = document.createElement('button');
+        b.type = 'button'; b.className = 'ls-btn'; b.textContent = 'Try again';
+        b.style.cssText = 'display:block; margin-top:12px;';
+        b.onclick = vpCpoLoad;
+        el.appendChild(b);
+      }
+    }
+
+    function vpCpoRender(res) {
+      var html = '';
+      res.groups.forEach(function (g) {
+        html += '<details class="ls-cpo-group"><summary><span class="name">' + escHtml(g.label) + '</span>' +
+          '<span class="n">' + g.cars.length + '</span></summary>';
+        g.cars.forEach(function (c) { c.label = g.label; vpCpoCars.push(c); html += vpCpoCar(c, false); });
+        html += '</details>';
+      });
+      document.getElementById('lsCpoGroups').innerHTML = html;
+      var n = vpCpoCars.length;
+      // Zero is NOT proof: several dealer sites never label their CPOs.
+      vpCpoMsg(n ? '' : 'The data shows no CPOs for this dealer (' + res.inventoryCount + ' vehicles checked). ' +
+        'Some dealer sites do not label CPOs, so ask the office or the dealer.');
+      var asof = vpCpoAsOf(res.importedAt), el = document.getElementById('lsCpoAsOf');
+      el.textContent = (n ? n + ' CPO' + (n === 1 ? '' : 's') : 'No CPOs') + (asof.text ? ' · data from ' + asof.text : '');
+      el.classList.toggle('old', asof.old);
+      document.getElementById('lsCpoTools').hidden = false;
+      document.getElementById('lsCpoFind').parentNode.style.display = n ? '' : 'none';
+    }
+
+    // "2026/12/16 10:59:20" → "Dec 16, 10:59 AM"; 3+ days old says so (sold cars are still listed).
+    function vpCpoAsOf(s) {
+      var m = /^(\d{4})\D(\d{1,2})\D(\d{1,2})(?:\D+(\d{1,2}):(\d{2}))?/.exec(String(s || ''));
+      if (!m) return { text: String(s || ''), old: false };
+      var d = new Date(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0));
+      var days = Math.floor((Date.now() - d.getTime()) / 864e5);
+      return {
+        text: d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' +
+              d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + (days >= 3 ? ' — ' + days + ' days old' : ''),
+        old: days >= 3
+      };
+    }
+
+    function vpCpoCar(c, withModel) {
+      var main = [withModel ? c.label : '', c.year, c.color].filter(Boolean).join(' · ');
+      var sub = [c.trim, c.stock ? 'Stock ' + c.stock : ''].filter(Boolean).join(' · ');
+      return '<div class="ls-cpo-car"><span class="l2">' + escHtml(c.vin.slice(-2)) + '</span><div class="b">' +
+        '<div class="m">' + escHtml(main || '(no details)') + (c.tag ? ' <span class="ls-badge bad">' + escHtml(c.tag) + '</span>' : '') + '</div>' +
+        (sub ? '<div class="s">' + escHtml(sub) + '</div>' : '') +
+        '<div class="v">' + escHtml(c.vin.slice(0, -6)) + '<b>' + escHtml(c.vin.slice(-6)) + '</b></div>' +
+        '</div></div>';
+    }
+
+    // Standing at a car: "is this one a CPO?" Matches the END of the VIN only.
+    function vpCpoFind() {
+      var q = document.getElementById('lsCpoFind').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      var hits = document.getElementById('lsCpoHits'), on = q.length >= 2;
+      hits.hidden = !on;
+      document.getElementById('lsCpoGroups').hidden = on;
+      if (!on) return;
+      var found = vpCpoCars.filter(function (c) { return c.vin.slice(-q.length) === q; });
+      hits.innerHTML = found.length
+        ? '<p class="ls-cpo-msg">' + found.length + (found.length === 1 ? ' CPO ends' : ' CPOs end') + ' in ' + escHtml(q) + '. Check that the car matches.</p>' +
+          '<div class="ls-cpo-group">' + found.map(function (c) { return vpCpoCar(c, true); }).join('') + '</div>'
+        : '<p class="ls-cpo-msg"><b>Not on the CPO list.</b> No CPO here ends in ' + escHtml(q) + '.</p>';
     }
 
     function vpLightbox(src) { document.getElementById('lsLightboxImg').src = src; document.getElementById('lsLightbox').hidden = false; }
