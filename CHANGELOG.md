@@ -11,6 +11,21 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 ## [Unreleased]
 
 ### Added
+- **Lot Scanner: CPO List tab - which cars on this lot are CPOs?** For dealers
+  whose CPO graphics are generic, so nothing on the graphic names the car. Pick
+  a dealer: its CPOs show grouped by model (collapsed, with counts, sticky group
+  headers), each group sorted by the last two VIN characters, with year, color,
+  trim, stock and full VIN per car. A find box answers the opposite question:
+  type the last digits of a car's VIN and see the CPO or "Not on the CPO list".
+  Server: `getCpoList(dealerKey)` (read-only) + pure `buildCpoGroups_`; it throws
+  on a missing dealer, location or inventory instead of returning an empty list
+  (unlike `getDealerVinMap`), and CPO-EL / OFFLOT cars carry a tag. The header
+  shows the last import time (master `META` A1:B1), flagged at 3+ days old. The
+  tab has its own dealer picker and never touches an open order. At 760px and
+  wider the tab bar now stays visible (Capture = Capture + Drafts, CPO List).
+  Harness: new `lot scanner cpo list` suite loads `lot-scan/Code.gs` in its own
+  vm context.
+
 - **No-print list: mark a vehicle "never print" so CAO stops pre-filling it.**
   For cars the feed can't flag (e.g. a motorcycle seen only on review). Run
   Order table: a ⊘ button beside each in-inventory row's ✕ asks for an
