@@ -846,7 +846,10 @@
         if (reason === null) return;
         AppCall.run('addNoPrintVin', [dealerKey, key, reason], {
           onSuccess: function(res) {
-            if (rvVinData.dealerKey === dealerKey) rvRemoveVin(key);
+            if (rvVinData.dealerKey === dealerKey) {
+              rvNoPrint[key] = { vin: key, reason: reason, addedAt: '' };   // re-typing it flags at once
+              rvRemoveVin(key);
+            }
             toast((res && res.already ? 'Already on' : 'Added to') + ' the no-print list: ' + key, 'success');
           },
           onFailure: function(e) { toast('Could not add to the no-print list: ' + e.message, 'error'); }
@@ -1822,6 +1825,7 @@
     var rvFeatures = {};   // {VIN(upper) → text} — survives table re-renders
     var rvEdits = {};      // {VIN(upper) → {code → text}} — editable-column values (seeded)
     var rvLoggedIds = null;   // {identifier(upper) → [{order, date}]} from the dealer's VIN log; null until loaded
+    var rvNoPrint = {};       // {VIN(upper) → {reason, addedAt}} — the dealer's no-print list; flag only
     var rvUrlStatus = { dealerKey: '', map: {}, suspect: false };   // {VIN(upper) → 'gone'|'alive'|'unknown'} from checkVehicleUrls; cleared on dealer change
     var rvDebounce = null;
 
@@ -1980,6 +1984,7 @@
       if (rvVinData.dealerKey !== dealerKey) { rvFeatures = {}; rvEdits = {}; }   // new dealer → stale text out
       rvVinData = { dealerKey: dealerKey, map: {}, featuresTypes: {}, editCodes: {}, editSeeds: {}, filtered: {} };   // clear immediately
       rvLoggedIds = null;
+      rvNoPrint = {};
       rvUrlStatus = { dealerKey: dealerKey, map: {}, suspect: false };
       rvRenderTable();
       if (!dealerKey) return;
@@ -2013,6 +2018,38 @@
         })
         .withFailureHandler(function() {})
         .getLoggedIdentifiers(dealerKey);
+      // No-print list (NEVER PRINT flag) — also parallel. A failed load says so:
+      // a missing flag would otherwise look like "not on the list".
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (rvVinData.dealerKey !== dealerKey) return;
+          rvNoPrint = {};
+          ((res && res.entries) || []).forEach(function(e) { rvNoPrint[e.vin] = e; });
+          rvRenderTable();
+        })
+        .withFailureHandler(function(e) {
+          if (rvVinData.dealerKey !== dealerKey) return;
+          toast('Could not load the no-print list, so NEVER PRINT flags are off: ' + e.message, 'error');
+        })
+        .getNoPrintList(dealerKey);
+    }
+
+    // Status-cell flag for a VIN on the no-print list ('' when it isn't). Warns
+    // only: a hand-entered VIN is still produced unless the user removes it.
+    function rvNoPrintFlag(key) {
+      var e = rvNoPrint[key];
+      if (!e) return '';
+      var reason = e.reason || '';
+      var shown = reason.length > 40 ? reason.slice(0, 39) + '…' : reason;
+      return ' · <span title="' + escHtml('On the no-print list' + (e.addedAt ? ' since ' + e.addedAt.slice(0, 10) : '') +
+        (reason ? ': ' + reason : '')) + '">⊘ NEVER PRINT' + (shown ? ' (' + escHtml(shown) + ')' : '') + '</span>';
+    }
+
+    // VIN Logs view removed an entry → drop its flag here without a reload.
+    function rvForgetNoPrint(dealerKey, vin) {
+      if (rvVinData.dealerKey !== dealerKey || !rvNoPrint[vin]) return;
+      delete rvNoPrint[vin];
+      rvRenderTable();
     }
 
     // Already produced? VIN or its stock number appears in the dealer's VIN log
@@ -2132,7 +2169,7 @@
       // drop set with the same engine/phase; Bypass checked = flags cleared.
       var bypass = document.getElementById('bypassFilters').checked;
 
-      var html = '', found = 0, dupes = 0, filteredN = 0, goneN = 0;
+      var html = '', found = 0, dupes = 0, filteredN = 0, goneN = 0, noPrintN = 0;
       for (var j = 0; j < lines.length; j++) {
         var key = lines[j].toUpperCase();
         var d = rvVinData.map[key];
@@ -2142,10 +2179,12 @@
         if (gone) goneN++;
         var filtReason = (!bypass && d && rvVinData.filtered) ? (rvVinData.filtered[key] || '') : '';
         if (filtReason) filteredN++;
-        // Inventory rows also get ⊘ (never print). The map is keyed by VIN, so
-        // `key` is the real VIN here; not-in-inventory rows never reach CAO.
+        var npFlag = rvNoPrintFlag(key);
+        if (npFlag) noPrintN++;
+        // Inventory rows also get ⊘ (never print), unless already listed. The map is
+        // keyed by VIN, so `key` is the real VIN; not-in-inventory rows never reach CAO.
         var xCell = '<td class="rv-x-cell">' +
-          (d ? '<button type="button" class="rv-x rv-np" data-vin="' + escHtml(key) +
+          (d && !npFlag ? '<button type="button" class="rv-x rv-np" data-vin="' + escHtml(key) +
                '" title="Never print: remove from this order and from all future CAO pre-fills">⊘</button>' : '') +
           '<button type="button" class="rv-x" data-vin="' +
           escHtml(key) + '" title="Remove from order">✕</button></td>';
@@ -2175,7 +2214,7 @@
               editCells += '<td>—</td>';
             }
           });
-          html += '<tr' + (isDupe ? ' class="row-dup"' : (filtReason || gone) ? ' class="row-warn"' : '') + '>' +
+          html += '<tr' + (isDupe ? ' class="row-dup"' : npFlag ? ' class="row-danger"' : (filtReason || gone) ? ' class="row-warn"' : '') + '>' +
             '<td>' + escHtml(d.year)  + '</td>' +
             '<td>' + escHtml(d.make)  + '</td>' +
             '<td>' + escHtml(d.model) + '</td>' +
@@ -2184,7 +2223,7 @@
             '<td class="rv-vin">' + escHtml(lines[j]) + '</td>' +
             (isDupe ? '<td class="rv-dup-status" title="' + escHtml(rvPriorOrdersTitle(key)) + '">'
                     : '<td>') +
-              escHtml(d.status) + (isDupe ? ' · ALREADY PRINTED' : '') +
+              escHtml(d.status) + (isDupe ? ' · ALREADY PRINTED' : '') + npFlag +
               (filtReason ? ' · ⚠ WILL BE FILTERED (' + escHtml(filtReason) + ')' : '') +
               (gone ? ' · ⚠ URL GONE' : '') + '</td>' +
             '<td class="rv-link">' + urlCell + '</td>' +
@@ -2198,7 +2237,7 @@
           html += '<tr class="row-danger">' +
             '<td>—</td><td>—</td><td>—</td><td>—</td><td>—</td>' +
             '<td class="rv-vin">' + escHtml(lines[j]) + '</td>' +
-            '<td>⚠ Not In Dealer Inventory</td>' +
+            '<td>⚠ Not In Dealer Inventory' + npFlag + '</td>' +
             '<td>—</td>' +
             (rvHasFeatures ? '<td>—</td>' : '') +
             blankEdit +
@@ -2209,6 +2248,7 @@
       body.innerHTML = html;
       if (countEl) countEl.textContent = lines.length + ' VINs · ' + found + ' found · ' + (lines.length - found) + ' not found' +
         (dupes ? ' · ' + dupes + ' ALREADY PRINTED' : '') +
+        (noPrintN ? ' · ' + noPrintN + ' NEVER PRINT' : '') +
         (filteredN ? ' · ' + filteredN + ' will be filtered' : '') +
         (goneN ? ' · ' + goneN + ' URL gone' : '');
       rvUpdateScrollCue();

@@ -38,8 +38,10 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
   `removeNoPrintVin`). Storage: new long-format tab `NO_PRINT` in
   SF_DEALER_CONFIG (`dealer_key | vin | reason | added_at | added_by`), created
   on first add; not in SF_VIN_LOGS, whose every tab is read as a dealer log.
-  CAO only — a VIN typed by hand is still produced; RUN_LOG, VIN logs, billing
-  and Pipedrive are untouched. The CAO read fails open (an unreadable list
+  Only CAO skips it — a VIN typed by hand is still produced, but the Inventory
+  Match table now flags it: a red row with **⊘ NEVER PRINT (reason)** in the
+  Status cell and an "N NEVER PRINT" count (`rvNoPrintFlag`; warning only).
+  RUN_LOG, VIN logs, billing and Pipedrive are untouched. The CAO read fails open (an unreadable list
   never breaks CAO).
 
 - **End of Month: Discard an unpublished report.** The Reports card shows a

@@ -883,6 +883,10 @@ has no field that says so; a person sees it only on review).
   `no_print`. `getNoPrintVinSet_` fails open (`{}`): an unreadable list just
   lets the car reappear in CAO. A hand-typed VIN is still produced (the Order
   Types core principle below).
+- **Flag:** the Run view loads the list per dealer (`getNoPrintList`, parallel to
+  the VIN-log identifiers) and `rvNoPrintFlag` marks a listed VIN **⊘ NEVER
+  PRINT (reason)** in the Status cell (red row; ⊘ button hidden). Warning only —
+  nothing is removed and the run is not blocked. A failed load shows a toast.
 - **Review / remove:** VIN Logs view, dealer mode → **⊘ No-print list** panel
   (`getNoPrintList`, `removeNoPrintVin`).
 - Untouched: RUN_LOG, SF_VIN_LOGS, billing, Pipedrive (`RunLedger.gs` is not

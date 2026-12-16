@@ -1077,6 +1077,7 @@
         google.script.run
           .withSuccessHandler(function() {
             setVinlogStatus('Removed ' + e.vin + ' from the no-print list.', 'success');
+            if (typeof rvForgetNoPrint === 'function') rvForgetNoPrint(dealerKey, e.vin);   // absent in Classic standalone
             vlLoadNoPrint(dealerKey);
           })
           .withFailureHandler(function(err) {
