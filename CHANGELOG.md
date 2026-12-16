@@ -11,6 +11,22 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 ## [Unreleased]
 
 ### Added
+- **No-print list: mark a vehicle "never print" so CAO stops pre-filling it.**
+  For cars the feed can't flag (e.g. a motorcycle seen only on review). Run
+  Order table: a ⊘ button beside each in-inventory row's ✕ asks for an
+  optional reason (new shared `appPrompt`), calls `addNoPrintVin`, then drops
+  the row from the order (only after the save succeeds). `getCaoVins` removes
+  listed VINs after the filtering rules (`splitNoPrint_`) and reports them as
+  filter reason `no_print` ("Marked no-print") in the summary's Filtered-out
+  popover. VIN Logs view (dealer mode): a collapsible **No-print list** panel
+  shows VIN / reason / date with ✕ to remove (`getNoPrintList`,
+  `removeNoPrintVin`). Storage: new long-format tab `NO_PRINT` in
+  SF_DEALER_CONFIG (`dealer_key | vin | reason | added_at | added_by`), created
+  on first add; not in SF_VIN_LOGS, whose every tab is read as a dealer log.
+  CAO only — a VIN typed by hand is still produced; RUN_LOG, VIN logs, billing
+  and Pipedrive are untouched. The CAO read fails open (an unreadable list
+  never breaks CAO).
+
 - **End of Month: Discard an unpublished report.** The Reports card shows a
   **Discard** button on every unpublished (Generated) month. After a confirm,
   `discardEomReport(monthLabel)` renames and trashes that month's Drive folder

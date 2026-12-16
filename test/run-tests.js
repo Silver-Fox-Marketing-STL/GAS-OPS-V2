@@ -2862,6 +2862,36 @@ t('the audited stuck spots go through AppCall, not a bare google.script.run', fu
   });
 });
 
+suite('no-print list');
+t('entries are this dealer only, uppercased, deduped, newest first', function () {
+  var rows = [
+    ['dealer_key', 'vin', 'reason', 'added_at', 'added_by'],
+    ['ACME', '1hgcm82633a004352', 'Motorcycle', '2026-12-01 09:00:00', 'a@x'],
+    ['OTHER', 'ZZZ', '', '2026-12-02 09:00:00', ''],
+    ['ACME', '2T1BURHE0JC000001', '', new Date(Date.UTC(2026, 11, 10, 15, 30, 0)), 'b@x'],
+    ['ACME', '1HGCM82633A004352', 'dupe row', '2026-12-05 09:00:00', ''],
+    ['ACME', '', 'blank vin', '2026-12-06 09:00:00', '']
+  ];
+  var e = noPrintEntriesFor_(rows, 'ACME');
+  assert.deepStrictEqual(e.map(function (x) { return x.vin; }), ['2T1BURHE0JC000001', '1HGCM82633A004352']);
+  assert.strictEqual(e[0].addedAt, '2026-12-10 15:30');   // Date → string (no Date over google.script.run)
+  assert.strictEqual(e[1].reason, 'Motorcycle');          // first row wins over the later dupe
+  assert.deepStrictEqual(noPrintEntriesFor_(rows, 'NOPE'), []);
+});
+t('splitNoPrint_ drops listed VINs (case-insensitive) and counts them', function () {
+  var rows = [['VIN1', 'S1'], [' vin2 ', 'S2'], ['VIN3', 'S3']];
+  var r = splitNoPrint_(rows, { VIN2: true });
+  assert.strictEqual(r.dropped, 1);
+  assert.deepStrictEqual(r.kept.map(function (x) { return x[0]; }), ['VIN1', 'VIN3']);
+  assert.strictEqual(splitNoPrint_(rows, {}).kept.length, 3);   // empty list = no-op
+});
+t('CAO reads the no-print list and the Run view labels its reason', function () {
+  assert.ok(/splitNoPrint_\(filterResult\.passed, getNoPrintVinSet_\(dealerKey\)\)/.test(codeSource));
+  var run = fs.readFileSync(path.join(ROOT, 'ViewRun.html'), 'utf8');
+  assert.ok(run.indexOf("no_print: 'Marked no-print'") >= 0);
+  assert.ok(/function appPrompt\(/.test(fs.readFileSync(path.join(ROOT, 'SharedUtils.html'), 'utf8')));
+});
+
 // ── Report ───────────────────────────────────────────────────────────────────
 function report_() {
   var totalPass = 0, totalFail = 0;
