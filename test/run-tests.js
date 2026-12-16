@@ -2885,6 +2885,20 @@ t('splitNoPrint_ drops listed VINs (case-insensitive) and counts them', function
   assert.deepStrictEqual(r.kept.map(function (x) { return x[0]; }), ['VIN1', 'VIN3']);
   assert.strictEqual(splitNoPrint_(rows, {}).kept.length, 3);   // empty list = no-op
 });
+t('Run table flags a listed VIN, escapes its reason, and stays blank otherwise', function () {
+  var run = fs.readFileSync(path.join(ROOT, 'ViewRun.html'), 'utf8');
+  var src = run.match(/function rvNoPrintFlag\(key\) \{[\s\S]*?\n    \}/)[0];
+  var esc = function (s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); };
+  var flag = new Function('rvNoPrint', 'escHtml', src + '; return rvNoPrintFlag;')({
+    VIN1: { reason: 'Motorcycle', addedAt: '2026-12-16 10:00' }, VIN2: { reason: '', addedAt: '' },
+    VIN3: { reason: '<b>' + new Array(60).join('x'), addedAt: '' }
+  }, esc);
+  assert.ok(/NEVER PRINT \(Motorcycle\)/.test(flag('VIN1')) && /since 2026-12-16/.test(flag('VIN1')));
+  assert.ok(/NEVER PRINT<\/span>$/.test(flag('VIN2')));
+  assert.ok(flag('VIN3').indexOf('<b>') < 0 && /…\)<\/span>$/.test(flag('VIN3')));
+  assert.strictEqual(flag('VIN9'), '');
+  assert.ok(/ALREADY PRINTED' : ''\) \+ npFlag \+/.test(run));
+});
 t('CAO reads the no-print list and the Run view labels its reason', function () {
   assert.ok(/splitNoPrint_\(filterResult\.passed, getNoPrintVinSet_\(dealerKey\)\)/.test(codeSource));
   var run = fs.readFileSync(path.join(ROOT, 'ViewRun.html'), 'utf8');
