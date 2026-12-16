@@ -67,6 +67,17 @@
         </button>
       </div>
 
+      <!-- No-print list toggle + panel (shown after dealer selected) -->
+      <button id="noPrintToggle" onclick="vlToggleNoPrint()">
+        ⊘ No-print list <span id="vlNpCount"></span> <span class="arrow">▼</span>
+      </button>
+      <div id="noPrintPanel">
+        <div class="panel-title">No-print list</div>
+        <div class="hint">CAO never pre-fills these vehicles. Add one with ⊘ in the Run Order table.
+          Remove one here to let CAO show it again.</div>
+        <div id="vlNpContainer"></div>
+      </div>
+
       <div class="side-bottom">
         <div id="vinlogStatus" class="empty"></div>
       </div>
@@ -362,7 +373,8 @@
 
     /* ── Manual entry section ──────────────────────────────────────────────── */
     #view-vinlog #manualSection { display: none; margin-top: 20px; }
-    #view-vinlog #manualToggle {
+    #view-vinlog #manualToggle,
+    #view-vinlog #noPrintToggle {
       display: none;
       width: 100%;
       padding: 8px 12px;
@@ -375,11 +387,16 @@
       text-align: left;
       margin-top: 16px;
     }
-    #view-vinlog #manualToggle:hover { background: var(--surface); }
-    #view-vinlog #manualToggle .arrow { float: right; transition: transform 0.2s; }
-    #view-vinlog #manualToggle.open .arrow { transform: rotate(180deg); }
+    #view-vinlog #manualToggle:hover,
+    #view-vinlog #noPrintToggle:hover { background: var(--surface); }
+    #view-vinlog #manualToggle .arrow,
+    #view-vinlog #noPrintToggle .arrow { float: right; transition: transform 0.2s; }
+    #view-vinlog #manualToggle.open .arrow,
+    #view-vinlog #noPrintToggle.open .arrow { transform: rotate(180deg); }
+    #view-vinlog #noPrintToggle { margin-top: 8px; }
 
-    #view-vinlog #manualPanel {
+    #view-vinlog #manualPanel,
+    #view-vinlog #noPrintPanel {
       display: none;
       margin-top: 8px;
       padding: 14px;
@@ -387,7 +404,17 @@
       border: 1px solid var(--border);
       border-radius: 4px;
     }
-    #view-vinlog #manualPanel .panel-title {
+    #view-vinlog #noPrintPanel .hint { font-size: 11px; color: var(--text-3); margin-bottom: 10px; }
+    /* Compact .table-u for the narrow side column: VIN (+ reason under it) / Added / ✕ */
+    #view-vinlog #vlNpTable { width: 100%; border-collapse: collapse; font-size: 11px; table-layout: fixed; }
+    #view-vinlog #vlNpTable th, #view-vinlog #vlNpTable td { padding: 5px 6px; vertical-align: top; }
+    #view-vinlog #vlNpTable th:nth-child(2), #view-vinlog #vlNpTable td:nth-child(2) { width: 78px; }
+    #view-vinlog #vlNpTable th:nth-child(3), #view-vinlog #vlNpTable td:nth-child(3) { width: 34px; text-align: center; }
+    #view-vinlog #vlNpTable .vl-np-vin { font-family: monospace; font-size: 11px; overflow-wrap: anywhere; }
+    #view-vinlog #vlNpTable .vl-np-reason { color: var(--text-3); margin-top: 2px; overflow-wrap: anywhere; }
+
+    #view-vinlog #manualPanel .panel-title,
+    #view-vinlog #noPrintPanel .panel-title {
       font-size: 12px;
       font-weight: bold;
       color: var(--text-2);
@@ -538,9 +565,11 @@
       setVinlogStatus('', 'empty');
       resetManualPanel();
 
+      vlResetNoPrint();
+
       if (!key) {
-        // All Dealers — show the full run log; latest-order + manual entry
-        // need a specific dealer, so those stay hidden.
+        // All Dealers — show the full run log; latest-order, manual entry and
+        // the no-print list need a specific dealer, so those stay hidden.
         document.getElementById('latestOrderRow').style.display = 'none';
         document.getElementById('manualToggle').style.display = 'none';
         loadRuns('');
@@ -549,8 +578,10 @@
 
       loadRuns(key);
       loadLatestOrderId(key);
+      vlLoadNoPrint(key);
 
       document.getElementById('manualToggle').style.display = 'block';
+      document.getElementById('noPrintToggle').style.display = 'block';
       });
     }
 
@@ -972,6 +1003,87 @@
           setVinlogStatus('Failed: ' + e.message, 'error');
           btn.disabled = false; btn.textContent = 'Add to VIN Log';
         }
+      });
+    }
+
+    // ── No-print list ───────────────────────────────────────────────────────
+    // Vehicles CAO never pre-fills (added with ⊘ in the Run Order table).
+    // Read + remove only here; the list lives in the NO_PRINT config tab.
+    var vlNpOpen = false;
+    var vlNpEntries = [];
+    var vlNpDealer = '';
+
+    function vlResetNoPrint() {
+      vlNpOpen = false; vlNpEntries = []; vlNpDealer = '';
+      document.getElementById('noPrintToggle').style.display = 'none';
+      document.getElementById('noPrintToggle').classList.remove('open');
+      document.getElementById('noPrintPanel').style.display = 'none';
+      document.getElementById('vlNpCount').textContent = '';
+      document.getElementById('vlNpContainer').innerHTML = '';
+    }
+
+    function vlToggleNoPrint() {
+      vlNpOpen = !vlNpOpen;
+      document.getElementById('noPrintToggle').classList.toggle('open', vlNpOpen);
+      document.getElementById('noPrintPanel').style.display = vlNpOpen ? 'block' : 'none';
+      // Re-read on open: a ⊘ in the Run view may have added one since the dealer loaded.
+      if (vlNpOpen && vlNpDealer) vlLoadNoPrint(vlNpDealer);
+    }
+
+    function vlLoadNoPrint(dealerKey) {
+      vlNpDealer = dealerKey;
+      if (!vlNpEntries.length) {
+        document.getElementById('vlNpContainer').innerHTML = '<div class="loading">Loading...</div>';
+      }
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (vlNpDealer !== dealerKey) return;   // dealer changed mid-flight
+          vlNpEntries = (res && res.entries) || [];
+          vlRenderNoPrint();
+        })
+        .withFailureHandler(function(e) {
+          if (vlNpDealer !== dealerKey) return;
+          document.getElementById('vlNpContainer').innerHTML =
+            '<div class="empty-msg">Could not load the no-print list: ' + escHtml(e.message) + '</div>';
+        })
+        .getNoPrintList(dealerKey);
+    }
+
+    function vlRenderNoPrint() {
+      var n = vlNpEntries.length;
+      document.getElementById('vlNpCount').textContent = n ? '(' + n + ')' : '';
+      var box = document.getElementById('vlNpContainer');
+      if (!n) { box.innerHTML = '<div class="empty-msg">No vehicles on this dealer\'s no-print list.</div>'; return; }
+      var html = '<table id="vlNpTable" class="table-u"><thead><tr><th>VIN</th><th>Added</th><th></th></tr></thead><tbody>';
+      vlNpEntries.forEach(function(e, i) {
+        html += '<tr title="' + escHtml('Added ' + e.addedAt + (e.addedBy ? ' by ' + e.addedBy : '')) + '">' +
+          '<td><div class="vl-np-vin">' + escHtml(e.vin) + '</div>' +
+            (e.reason ? '<div class="vl-np-reason">' + escHtml(e.reason) + '</div>' : '') + '</td>' +
+          '<td>' + escHtml(e.addedAt.slice(0, 10)) + '</td>' +
+          '<td><button class="vl-delete-btn" title="Remove from the no-print list" onclick="vlNpRemove(' + i + ', this)">✕</button></td>' +
+          '</tr>';
+      });
+      box.innerHTML = html + '</tbody></table>';
+    }
+
+    function vlNpRemove(idx, btn) {
+      var e = vlNpEntries[idx], dealerKey = vlNpDealer;
+      if (!e || !dealerKey) return;
+      appConfirm('Remove ' + e.vin + ' from the no-print list?\n\nCAO will pre-fill this vehicle again ' +
+                 'while it is in the dealer\'s inventory.',
+                 { title: 'Remove from no-print list?', okLabel: 'Remove', tone: 'danger' }).then(function(ok) {
+        if (!ok) return;
+        btn.disabled = true;
+        google.script.run
+          .withSuccessHandler(function() {
+            setVinlogStatus('Removed ' + e.vin + ' from the no-print list.', 'success');
+            vlLoadNoPrint(dealerKey);
+          })
+          .withFailureHandler(function(err) {
+            btn.disabled = false;
+            setVinlogStatus('Remove failed: ' + err.message, 'error');
+          })
+          .removeNoPrintVin(dealerKey, e.vin);
       });
     }
 

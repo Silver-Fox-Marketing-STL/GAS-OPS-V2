@@ -197,7 +197,7 @@
        the column never hoards the table's slack width. */
     #view-run #vinDataTable th#rvXHead { padding: 0; width: 0; right: 0; z-index: 2; }
     /* Per-row remove — compact table control, view-scoped like the other views' X buttons */
-    #view-run #vinDataTable td.rv-x-cell { text-align: right; padding-top: 0; padding-bottom: 0; position: sticky; right: 0; }
+    #view-run #vinDataTable td.rv-x-cell { text-align: right; padding-top: 0; padding-bottom: 0; position: sticky; right: 0; white-space: nowrap; }
     /* A pinned cell needs an OPAQUE background or scrolled cells show through.
        The shared row tints (.row-dup / .row-warn / hover) are translucent rgba
        in the dark themes, so the cell can't just take the tint: it keeps an
@@ -216,6 +216,7 @@
     #view-run .rv-x { background: none; border: none; color: var(--text-3); cursor: pointer;
                       font-size: var(--fs-sm); line-height: 1; padding: 3px 6px; border-radius: var(--radius-sm); }
     #view-run .rv-x:hover { color: var(--danger); background: var(--danger-weak); }
+    #view-run .rv-np:hover { color: var(--warning-strong); background: var(--warning-weak); }
     /* ALREADY PRINTED status carries a hover tooltip (title) listing prior orders */
     #view-run #vinDataTable td.rv-dup-status { cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
     /* Order-drafts band — one row per saved draft, natural height above the body.
@@ -722,7 +723,9 @@
     // VIN travels as a data attribute, never interpolated into an onclick.
     document.getElementById('vinDataBody').addEventListener('click', function(e) {
       var t = e.target;
-      if (t && t.classList && t.classList.contains('rv-x')) rvRemoveVin(t.getAttribute('data-vin'));
+      if (!t || !t.classList) return;
+      if (t.classList.contains('rv-np')) rvNeverPrint(t.getAttribute('data-vin'));
+      else if (t.classList.contains('rv-x')) rvRemoveVin(t.getAttribute('data-vin'));
     });
     // Horizontal-scroll cue on the match table (shadow under the pinned ✕
     // column while columns are hidden to the right) — re-checked on scroll,
@@ -825,6 +828,30 @@
       var key = String(vin || '').toUpperCase();
       if (!key) return;
       rvRewriteVins_(function(v) { return v.toUpperCase() !== key; });
+    }
+
+    // Row ⊘ button: add the VIN to the dealer's no-print list (CAO skips it
+    // from now on), then drop it from this order. The row leaves the order
+    // only after the server confirms the save, so a failed save loses nothing.
+    function rvNeverPrint(vin) {
+      var key = String(vin || '').toUpperCase();
+      var dealerKey = rvVinData.dealerKey;
+      if (!key || !dealerKey) return;
+      var d = rvVinData.map[key] || {};
+      var car = [d.year, d.make, d.model].filter(Boolean).join(' ') || key;
+      appPrompt(car + '\n' + key + '\n\nThis removes the vehicle from this order and from every future ' +
+                'CAO pre-fill. Undo it in VIN Logs → No-print list.',
+                { title: 'Never print this vehicle?', okLabel: 'Never print', tone: 'warning',
+                  placeholder: 'Reason (optional), e.g. Motorcycle' }).then(function(reason) {
+        if (reason === null) return;
+        AppCall.run('addNoPrintVin', [dealerKey, key, reason], {
+          onSuccess: function(res) {
+            if (rvVinData.dealerKey === dealerKey) rvRemoveVin(key);
+            toast((res && res.already ? 'Already on' : 'Added to') + ' the no-print list: ' + key, 'success');
+          },
+          onFailure: function(e) { toast('Could not add to the no-print list: ' + e.message, 'error'); }
+        });
+      });
     }
 
     // "Remove Duplicates": drop every line whose VIN (or its stock) is in the
@@ -997,7 +1024,8 @@
         no_url: 'Missing URL', type: 'Type not allowed',
         status: 'Status excluded', price_low: 'Below min price',
         price_high: 'Above max price', seasoning: 'Not yet seasoned',
-        cao_excluded: 'Excluded from CAO (manual-only)'
+        cao_excluded: 'Excluded from CAO (manual-only)',
+        no_print: 'Marked no-print'
       };
       function rejectionLabel(k) {
         if (labels[k]) return labels[k];
@@ -2114,7 +2142,12 @@
         if (gone) goneN++;
         var filtReason = (!bypass && d && rvVinData.filtered) ? (rvVinData.filtered[key] || '') : '';
         if (filtReason) filteredN++;
-        var xCell = '<td class="rv-x-cell"><button type="button" class="rv-x" data-vin="' +
+        // Inventory rows also get ⊘ (never print). The map is keyed by VIN, so
+        // `key` is the real VIN here; not-in-inventory rows never reach CAO.
+        var xCell = '<td class="rv-x-cell">' +
+          (d ? '<button type="button" class="rv-x rv-np" data-vin="' + escHtml(key) +
+               '" title="Never print: remove from this order and from all future CAO pre-fills">⊘</button>' : '') +
+          '<button type="button" class="rv-x" data-vin="' +
           escHtml(key) + '" title="Remove from order">✕</button></td>';
         if (d) {
           found++;

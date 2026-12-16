@@ -856,6 +856,30 @@ VIN log entries are **never written automatically — not by a run, and not by f
 4. In the Updater: select dealer → see pending/committed runs → **Commit to VIN Log** → entries appended with `committed_at` timestamp
 5. If a run was committed in error → click **Rollback** → entries removed by deal ID + `committed_at` key
 
+### No-Print List *(Dec 2026)*
+
+The VIN log's mirror image: the VIN log hides cars that **were** printed; the
+no-print list hides cars that **never will be** (e.g. a motorcycle — the feed
+has no field that says so; a person sees it only on review).
+
+- **Storage:** tab `NO_PRINT` in SF_DEALER_CONFIG, long format, one row per
+  dealer + VIN: `dealer_key | vin | reason | added_at | added_by` (A–E; VIN col
+  is `@` text). Created by `getNoPrintSheet_(true)` on the first add. Never put
+  it in SF_VIN_LOGS — every tab there is read as a dealer's VIN log.
+- **Add:** Run Order table ⊘ button (in-inventory rows only; the row map is
+  keyed by VIN) → `appPrompt` for an optional reason → `addNoPrintVin`
+  (script lock; idempotent per dealer + VIN) → the row leaves the order after
+  the save succeeds.
+- **Read:** `getCaoVins` only — after `applyFilteringRules_(…, 'cao')`,
+  `splitNoPrint_` drops listed VINs and counts them as filter reason
+  `no_print`. `getNoPrintVinSet_` fails open (`{}`): an unreadable list just
+  lets the car reappear in CAO. A hand-typed VIN is still produced (the Order
+  Types core principle below).
+- **Review / remove:** VIN Logs view, dealer mode → **⊘ No-print list** panel
+  (`getNoPrintList`, `removeNoPrintVin`).
+- Untouched: RUN_LOG, SF_VIN_LOGS, billing, Pipedrive (`RunLedger.gs` is not
+  involved — this is not a run record).
+
 ### Legacy Tabs
 Prefixed `_`: `_WEBER`, `_BOMM_WCPO`, `_MINI_ST_LOUIS`, `_SPIRIT_LEXUS` — not referenced by script. (`JOE_MACHENS_CDJR` → `CDJR_OF_COLUMBIA` rename and blank `Sheet1` deletion: both complete.)
 

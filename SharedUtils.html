@@ -337,6 +337,10 @@
   #appConfirm.danger  .ac-title { color: var(--danger); }
   #appConfirm.warning .ac-title { color: var(--warning-strong); }
   #appConfirm .ac-msg { white-space: pre-line; line-height: 1.5; }
+  #appConfirm .ac-input { display: block; width: 100%; box-sizing: border-box; margin-top: 12px; padding: 7px 8px;
+    font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border-2); border-radius: var(--radius-sm); }
+  #appConfirm .ac-input[hidden] { display: none; }
+  #appConfirm .ac-input:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-ring); }
   #appConfirm .ac-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 
   /* ════════════════════════════════════════════════════════════════════════
@@ -554,9 +558,13 @@
       dlg = document.createElement('dialog');
       dlg.id = 'appConfirm';
       dlg.innerHTML = '<div class="ac-body"><div class="ac-title"></div><div class="ac-msg"></div>' +
+        '<input type="text" class="ac-input" maxlength="200" hidden>' +
         '<div class="ac-actions"><button type="button" data-ok="0"></button>' +
         '<button type="button" data-ok="1"></button></div></div>';
       document.body.appendChild(dlg);
+      dlg.querySelector('.ac-input').addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') { e.preventDefault(); dlg.close('1'); }   // Enter = OK (appPrompt)
+      });
       dlg.addEventListener('click', function(e) {
         var b = e.target.closest ? e.target.closest('button[data-ok]') : null;
         if (b) dlg.close(b.getAttribute('data-ok'));
@@ -575,12 +583,28 @@
     cancelBtn.className = 'btn-secondary';
     okBtn.textContent = opts.okLabel || 'OK';
     okBtn.className = opts.tone === 'danger' ? 'btn-danger' : 'btn-primary';
+    var input = dlg.querySelector('.ac-input');
+    input.hidden = !opts._input;
+    input.value = '';
+    input.placeholder = opts.placeholder || '';
     return new Promise(function(resolve) {
       if (_confirmResolve) _confirmResolve(false);   // a newer ask supersedes an open one
       _confirmResolve = resolve;
       dlg.returnValue = '';
       if (!dlg.open) dlg.showModal();
-      (opts.tone === 'danger' ? cancelBtn : okBtn).focus();   // destructive = safe default
+      if (opts._input) input.focus();
+      else (opts.tone === 'danger' ? cancelBtn : okBtn).focus();   // destructive = safe default
+    });
+  }
+
+  // appPrompt(message, {title, okLabel, cancelLabel, tone, placeholder})
+  // → Promise<string|null>: the trimmed text (may be '') on OK, null on cancel.
+  // Same shared dialog as appConfirm, with its one-line text box shown.
+  function appPrompt(message, opts) {
+    var o = {}; for (var k in (opts || {})) o[k] = opts[k];
+    o._input = true;
+    return appConfirm(message, o).then(function(ok) {
+      return ok ? document.querySelector('#appConfirm .ac-input').value.trim() : null;
     });
   }
 

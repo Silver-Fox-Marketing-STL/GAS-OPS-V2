@@ -4906,7 +4906,6 @@ function getCaoVins(dealerKey) {
 
   var filterRules  = getDealerFilterRules_(config);
   var filterResult = applyFilteringRules_(allVehicles, filterRules, 'cao');
-  var filtered     = filterResult.passed;
 
   // Seed the legacy reasons (stable UI order), then count any reason dynamically
   // so new targeting reasons (cond:*, cao_excluded) flow through to the summary.
@@ -4915,6 +4914,12 @@ function getCaoVins(dealerKey) {
     if (!breakdown.hasOwnProperty(r.reason)) breakdown[r.reason] = 0;
     breakdown[r.reason]++;
   });
+
+  // No-print list: vehicles a user marked never-print (Section 22b). Counted
+  // as one more filter reason, so the summary's "Filtered out" covers them.
+  var npSplit  = splitNoPrint_(filterResult.passed, getNoPrintVinSet_(dealerKey));
+  var filtered = npSplit.kept;
+  if (npSplit.dropped) breakdown.no_print = npSplit.dropped;
 
   var loggedVins   = getLoggedVins_(dealerKey);
   var netNew       = [];
@@ -4961,6 +4966,162 @@ function getLoggedVins_(dealerKey) {
   });
 
   return logged;
+}
+
+
+// ============================================================================
+// SECTION 22b: NO-PRINT LIST
+// ============================================================================
+//
+// Vehicles a user decided never to print (e.g. a motorcycle the feed can't
+// tell apart from a car). The VIN log's mirror image: the VIN log hides what
+// WAS printed, this list hides what never WILL be. Only CAO reads it — a VIN
+// typed into the Run view by hand is still produced. Nothing here touches
+// RUN_LOG, the VIN logs, billing or Pipedrive.
+//
+// Storage: one long-format tab in SF_DEALER_CONFIG, created on first write:
+//   dealer_key | vin | reason | added_at | added_by   (A–E)
+// Not in SF_VIN_LOGS — every tab there is read as a dealer's VIN log.
+// Keyed by VIN (uppercased; the vehicle primary key), one row per dealer+VIN.
+
+var NO_PRINT_TAB     = 'NO_PRINT';
+var NO_PRINT_HEADERS = ['dealer_key', 'vin', 'reason', 'added_at', 'added_by'];
+
+function getNoPrintSheet_(create) {
+  var ss = getConfigSS_();
+  var sh = ss.getSheetByName(NO_PRINT_TAB);
+  if (sh || !create) return sh;
+  sh = ss.insertSheet(NO_PRINT_TAB);
+  sh.getRange(1, 1, 1, NO_PRINT_HEADERS.length).setValues([NO_PRINT_HEADERS]).setFontWeight('bold');
+  sh.getRange('B:B').setNumberFormat('@');   // VINs stay text (the QUERY mixed-type rule)
+  sh.setFrozenRows(1);
+  return sh;
+}
+
+/**
+ * Pure: this dealer's entries from NO_PRINT rows (header included or not),
+ * newest first. Dates come back as 'yyyy-MM-dd HH:mm' strings —
+ * google.script.run can't serialize Dates.
+ * @returns {Array<{vin:string, reason:string, addedAt:string, addedBy:string}>}
+ */
+function noPrintEntriesFor_(values, dealerKey) {
+  var fmt = function(v) {
+    if (v instanceof Date) return Utilities.formatDate(v, 'America/Chicago', 'yyyy-MM-dd HH:mm:ss').slice(0, 16);
+    return String(v == null ? '' : v).trim().slice(0, 16);
+  };
+  var key = String(dealerKey || '').trim();
+  var out = [], seen = {};
+  for (var i = 0; i < values.length; i++) {
+    var r = values[i];
+    if (String(r[0] == null ? '' : r[0]).trim() !== key) continue;
+    var vin = String(r[1] == null ? '' : r[1]).trim().toUpperCase();
+    if (vin === '' || vin === 'VIN' || seen[vin]) continue;
+    seen[vin] = 1;
+    out.push({ vin: vin, reason: String(r[2] == null ? '' : r[2]).trim(),
+               addedAt: fmt(r[3]), addedBy: String(r[4] == null ? '' : r[4]).trim() });
+  }
+  out.sort(function(a, b) { return a.addedAt < b.addedAt ? 1 : a.addedAt > b.addedAt ? -1 : 0; });
+  return out;
+}
+
+/**
+ * Pure: splits vehicle rows (col A = VIN) into kept / no-print.
+ * @returns {{kept: Array[], dropped: number}}
+ */
+function splitNoPrint_(rows, noPrintSet) {
+  var kept = [], dropped = 0;
+  for (var i = 0; i < rows.length; i++) {
+    if (noPrintSet[String(rows[i][0] == null ? '' : rows[i][0]).trim().toUpperCase()]) dropped++;
+    else kept.push(rows[i]);
+  }
+  return { kept: kept, dropped: dropped };
+}
+
+/**
+ * {VIN_UPPER: true} for the dealer. Fails OPEN to {} — an unreadable list
+ * only means a no-print car shows up in CAO again; it must never break CAO.
+ */
+function getNoPrintVinSet_(dealerKey) {
+  try {
+    var sh = getNoPrintSheet_(false);
+    if (!sh || sh.getLastRow() < 2) return {};
+    var set = {};
+    noPrintEntriesFor_(sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues(), dealerKey)
+      .forEach(function(e) { set[e.vin] = true; });
+    return set;
+  } catch (e) {
+    Logger.log('getNoPrintVinSet_ failed for ' + dealerKey + ': ' + e.message);
+    return {};
+  }
+}
+
+/** Client-callable. This dealer's no-print list, newest first. */
+function getNoPrintList(dealerKey) {
+  var sh = getNoPrintSheet_(false);
+  if (!sh || sh.getLastRow() < 2) return { entries: [] };
+  var values = sh.getRange(2, 1, sh.getLastRow() - 1, NO_PRINT_HEADERS.length).getValues();
+  return { entries: noPrintEntriesFor_(values, dealerKey) };
+}
+
+/**
+ * Client-callable. Adds one VIN to the dealer's no-print list. Idempotent:
+ * a VIN already on the list is left as it is ({already:true}).
+ */
+function addNoPrintVin(dealerKey, vin, reason) {
+  dealerKey = String(dealerKey || '').trim();
+  vin = String(vin || '').trim().toUpperCase();
+  reason = String(reason || '').trim().slice(0, 200);
+  if (!dealerKey || !vin) throw new Error('A dealer and a VIN are required.');
+  if (!getDealerConfig_(dealerKey)) throw new Error('Dealer key not found: ' + dealerKey);
+
+  var by = ''; try { by = Session.getActiveUser().getEmail() || ''; } catch (e) {}
+  var now = Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'America/Chicago', 'yyyy-MM-dd HH:mm:ss');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);   // check-then-append must be atomic, or a double click adds two rows
+  try {
+    var sh = getNoPrintSheet_(true);
+    if (sh.getLastRow() >= 2) {
+      var existing = noPrintEntriesFor_(sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues(), dealerKey);
+      for (var i = 0; i < existing.length; i++) {
+        if (existing[i].vin === vin) return { ok: true, already: true };
+      }
+    }
+    var row = sh.getLastRow() + 1;
+    var rng = sh.getRange(row, 1, 1, NO_PRINT_HEADERS.length);
+    rng.setNumberFormat('@');   // before AND after setValues (the VIN String/@ rule)
+    rng.setValues([[dealerKey, vin, reason, now, by]]);
+    rng.setNumberFormat('@');
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
+  return { ok: true, already: false };
+}
+
+/** Client-callable. Removes a VIN from the dealer's no-print list (all matches). */
+function removeNoPrintVin(dealerKey, vin) {
+  dealerKey = String(dealerKey || '').trim();
+  vin = String(vin || '').trim().toUpperCase();
+  if (!dealerKey || !vin) throw new Error('A dealer and a VIN are required.');
+  var removed = 0;
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var sh = getNoPrintSheet_(false);
+    if (!sh || sh.getLastRow() < 2) return { ok: true, removed: 0 };
+    var values = sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues();
+    for (var i = values.length - 1; i >= 0; i--) {   // bottom-up: deleteRow shifts the rows below
+      if (String(values[i][0]).trim() === dealerKey &&
+          String(values[i][1]).trim().toUpperCase() === vin) {
+        sh.deleteRow(i + 2);
+        removed++;
+      }
+    }
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
+  return { ok: true, removed: removed };
 }
 
 
