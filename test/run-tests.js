@@ -2975,6 +2975,17 @@ t('getCpoList fails loud when the dealer or its inventory is missing', function 
   assert.strictEqual(res.importedAt, '2026/12/16 10:59:20');
   meta = false;
   assert.strictEqual(lotScan.getCpoList('D1').importedAt, '');   // no META tab never blocks the list
+  assert.strictEqual(lotScan.getCpoList('loc:Loc One').groups.length, 1);   // a location with no DEALERS row
+  assert.throws(function () { lotScan.getCpoList('loc:Nowhere'); }, /No vehicles/);
+  assert.throws(function () { lotScan.getCpoList('loc:'); }, /no inventory location/);
+});
+t('extra locations: in the data, not owned by an active dealer, once each', function () {
+  function d(key, name, loc, active) { var r = [key, name, '', '', '', '', '', '', '', loc, '', active]; return r; }
+  var out = lotScan.buildExtraLocations_(
+    [['dealer_key'], d('A', 'Active', 'Loc A', 'TRUE'), d('I', 'Inactive Name', ' Loc I ', false), d('G', 'Not in data', 'Loc G', false)],
+    [['Loc A'], ['Land Rover St. Louis'], ['Loc I'], [' Land Rover St. Louis '], ['*'], [''], [null]]);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(out)),
+    [{ key: 'loc:Land Rover St. Louis', name: 'Land Rover St. Louis' }, { key: 'loc:Loc I', name: 'Inactive Name' }]);
 });
 
 // ── Report ───────────────────────────────────────────────────────────────────

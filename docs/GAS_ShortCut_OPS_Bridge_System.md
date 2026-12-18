@@ -684,6 +684,7 @@ A third tab for dealers whose CPO graphics are **generic** (nothing on the graph
 - **Fails loud**, unlike `getDealerVinMap` (fail-safe `{}`): an empty list on a failed read would say "this lot has no CPOs". A genuine zero is worded as "the data shows no CPOs", because about ten active dealers' sites never label CPOs.
 - **The list is the last import, not the live site.** `importedAt` = master `META` A1:B1 (cosmetic, never blocks the list); the client flags it at 3+ days old.
 - **The last two digits are a sort key, not proof**: on 2026-12-16, 127 of 584 CPOs shared model + last two with a non-CPO at the same dealer (20 with a used one); the last four cut that to 3. So each row shows the full VIN, year and color, and the find box asks for four.
+- **The picker lists active dealers plus every other location in the data** (`getCpoExtraLocations` → pure `buildExtraLocations_`, fetched when the tab first opens). An extra's key is `loc:<feed location>`, which `getCpoList` accepts, so a lot with no DEALERS row works. Capture stays active-only.
 - The tab owns its dealer picker (`lsCpoDealer`, preselected from Capture's dealer) and never touches `vpDealerKey` / `vpOrder`. After one load, groups and find run on the phone without signal. `vpActiveTab` drives `vpSyncLayout`; on wide screens Capture + Drafts share one tab.
 
 ### VIN Inbox (office) — `ViewVinInbox.html` + Code.gs Section 32
