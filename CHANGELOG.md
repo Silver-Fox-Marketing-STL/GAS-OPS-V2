@@ -11,6 +11,13 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 ## [Unreleased]
 
 ### Added
+- **Lot Scanner: the CPO List now shows every location in the current data, not
+  only active dealers**, so a lot can be worked before its dealer is set up in
+  OPS (first case: Land Rover St. Louis, which has no DEALERS row). New
+  `getCpoExtraLocations()` adds the other locations when the tab opens, and
+  `getCpoList` accepts a `loc:<feed location>` key. Capture still lists active
+  dealers only.
+
 - **Lot Scanner: CPO List tab - which cars on this lot are CPOs?** For dealers
   whose CPO graphics are generic, so nothing on the graphic names the car. Pick
   a dealer: its CPOs show grouped by model (collapsed, with counts, sticky group

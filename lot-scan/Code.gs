@@ -241,12 +241,48 @@ function buildCpoGroups_(rows) {
   }).sort(function (a, b) { return a.label.toLowerCase() < b.label.toLowerCase() ? -1 : 1; });
 }
 
-// Client-callable (CPO List tab). Fails LOUD, unlike getDealerVinMap: a silently
-// empty list here would read as "this lot has no CPOs".
+/**
+ * Pure: locations in the data that no ACTIVE dealer owns -> [{key, name}] for the CPO
+ * List picker. key = 'loc:' + the exact feed location (getCpoList accepts it), because a
+ * location may have no DEALERS row at all. An inactive dealer lends its dealer_name.
+ */
+function buildExtraLocations_(dealers, locCol) {
+  var names = {}, active = {}, seen = {}, out = [];
+  dealers.slice(1).forEach(function (d) {
+    var loc = String(d[CFG.SCRAPER_LOCATION] || '').trim();
+    if (isTrue_(d[CFG.ACTIVE])) active[loc] = true;
+    else names[loc] = String(d[CFG.NAME] || '').trim();
+  });
+  locCol.forEach(function (r) {
+    var loc = String(r[0] == null ? '' : r[0]).trim();
+    if (!loc || loc === '*' || active[loc] || seen[loc]) return;
+    seen[loc] = true;
+    out.push({ key: 'loc:' + loc, name: names[loc] || loc });
+  });
+  return out;
+}
+
+// Client-callable, fetched when the CPO List tab opens (not in getCaptureBootstrap: a
+// full-column read there would slow down every Capture start).
+function getCpoExtraLocations() {
+  var sheet = getMasterSS_().getSheetByName('SCRAPERDATA'), lastRow = sheet.getLastRow();
+  if (lastRow < 2) return [];
+  return buildExtraLocations_(getConfigSS_().getSheetByName('DEALERS').getDataRange().getValues(),
+                              sheet.getRange(2, 20, lastRow - 1, 1).getValues());   // col T = Location
+}
+
+// Client-callable (CPO List tab). dealerKey = a DEALERS key, or 'loc:<feed location>' from
+// getCpoExtraLocations. Fails LOUD, unlike getDealerVinMap: a silently empty list here
+// would read as "this lot has no CPOs".
 function getCpoList(dealerKey) {
-  var c = getDealerConfig_(dealerKey);
-  if (!c) throw new Error('Unknown dealer.');
-  var loc = String(c[CFG.SCRAPER_LOCATION] || '').trim();
+  var loc;
+  if (String(dealerKey).indexOf('loc:') === 0) {
+    loc = String(dealerKey).slice(4).trim();
+  } else {
+    var c = getDealerConfig_(dealerKey);
+    if (!c) throw new Error('Unknown dealer.');
+    loc = String(c[CFG.SCRAPER_LOCATION] || '').trim();
+  }
   if (!loc) throw new Error('This dealer has no inventory location set up.');
   var rows = getDealerScraperData_(loc);
   if (!rows.length) throw new Error('No vehicles for this dealer in the current data. Ask the office to run an import.');

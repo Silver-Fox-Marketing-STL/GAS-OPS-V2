@@ -1448,10 +1448,39 @@
     // First open: start on the dealer Capture is on — usually the lot you are standing in.
     function vpCpoOpen() {
       var sel = document.getElementById('lsCpoDealer');
+      vpCpoMoreDealers(sel);
       if (sel.value || !vpDealerKey) return;
       sel.value = vpDealerKey;
       if (window.CustomSelect) CustomSelect.refresh(sel);   // a programmatic .value doesn't repaint the facade
       vpCpoLoad();
+    }
+
+    // The page starts with the ACTIVE dealers; the CPO List also takes every other location
+    // in the data (a lot can need CPO work before it is set up in OPS). Capture does not.
+    var vpCpoMoreState = '';   // '' | 'loading' | 'done'; a failure returns to '' so the next tab open retries
+    function vpCpoMoreDealers(sel) {
+      if (vpCpoMoreState || sel.options.length < 2) return;   // <2 = the active list has not arrived yet
+      vpCpoMoreState = 'loading';
+      function fail() {
+        if (vpCpoMoreState !== 'loading') return;
+        vpCpoMoreState = '';
+        toast('Some dealers are missing from this list. Tap CPO List again to retry.', 'error');
+      }
+      setTimeout(fail, VP_CPO_TIMEOUT);
+      google.script.run
+        .withSuccessHandler(function (more) {
+          if (vpCpoMoreState === 'done') return;
+          if (!more) { fail(); return; }
+          vpCpoMoreState = 'done';
+          more.forEach(function (d) {
+            var at = 1;   // option 0 is the "Select a dealer" placeholder
+            while (at < sel.options.length && sel.options[at].text.localeCompare(d.name) < 0) at++;
+            sel.add(new Option(d.name, d.key), at);   // the current pick stays selected
+          });
+          if (window.CustomSelect) CustomSelect.refresh(sel);
+        })
+        .withFailureHandler(fail)
+        .getCpoExtraLocations();
     }
 
     function vpCpoLoad() {
